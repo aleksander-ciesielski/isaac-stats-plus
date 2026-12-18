@@ -2,7 +2,7 @@ import type { Mocked } from "~/testing/types/Mocked";
 import type { ModMockWithEvents } from "~/testing/mocks/createModMockWithEvents";
 import type { LifecycleService } from "~/services/LifecycleService";
 import { mock } from "vitest-mock-extended";
-import { ModCallback } from "isaac-typescript-definitions";
+import { BabySubType, ModCallback } from "isaac-typescript-definitions";
 import { PlayerService } from "~/services/PlayerService";
 import { createModMockWithEvents } from "~/testing/mocks/createModMockWithEvents";
 import { ModCallbackService } from "~/services/ModCallbackService";
@@ -40,6 +40,32 @@ describe("PlayerService", () => {
       expect(lifecycleService.reloadAll).toHaveBeenCalledTimes(1);
       modWithEvents.events.broadcast(ModCallback.POST_UPDATE);
       expect(lifecycleService.reloadAll).toHaveBeenCalledTimes(1);
+    });
+
+    it("immediately clears cached players on player init until the next reload.", () => {
+      const entityPlayer = mock<EntityPlayer>();
+      entityPlayer.GetBabySkin.mockReturnValue(BabySubType.UNASSIGNED);
+      game.GetNumPlayers.mockReturnValue(1);
+      isaac.GetPlayer.calledWith(0).mockReturnValue(entityPlayer);
+
+      playerService.reload();
+      expect(playerService.getPlayers()).toHaveLength(1);
+
+      // Rewind / Glowing Hourglass fires POST_PLAYER_INIT before the next POST_UPDATE.
+      // Any POST_RENDER in between must not receive stale EntityPlayer references.
+      modWithEvents.events.broadcast(ModCallback.POST_PLAYER_INIT, entityPlayer);
+      expect(playerService.getPlayers()).toHaveLength(0);
+
+      const newEntityPlayer = mock<EntityPlayer>();
+      newEntityPlayer.GetBabySkin.mockReturnValue(BabySubType.UNASSIGNED);
+      isaac.GetPlayer.calledWith(0).mockReturnValue(newEntityPlayer);
+
+      modWithEvents.events.broadcast(ModCallback.POST_UPDATE);
+      expect(lifecycleService.reloadAll).toHaveBeenCalledTimes(1);
+
+      playerService.reload();
+      expect(playerService.getPlayers()).toHaveLength(1);
+      expect(playerService.getPlayers()[0]?.entityPlayer).toBe(newEntityPlayer);
     });
   });
 });
