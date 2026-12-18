@@ -36,10 +36,16 @@ export class PlayerService {
   }
 
   public getPlayers(): Player[] {
+    if (this.recomputePlayersOnNextTick) {
+      return [];
+    }
+
     return this.players.slice();
   }
 
   public reload(): void {
+    this.recomputePlayersOnNextTick = false;
+
     this.modCallbackService.removeCallback(ModCallback.POST_UPDATE, this.onPostUpdateCallback);
     this.modCallbackService.removeCallback(ModCallback.POST_PLAYER_INIT, this.onPostPlayerInitCallback);
 
@@ -96,6 +102,10 @@ export class PlayerService {
   }
 
   private onPostPlayerInit(): void {
+    // Rewind / Glowing Hourglass destroys existing EntityPlayer instances and fires POST_PLAYER_INIT
+    // without PRE_GAME_EXIT. Clear cached players immediately so a POST_RENDER frame running before
+    // the next POST_UPDATE cannot dereference freed native EntityPlayer pointers.
+    this.players = [];
     this.recomputePlayersOnNextTick = true;
   }
 
